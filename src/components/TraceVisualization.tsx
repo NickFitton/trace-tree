@@ -1,6 +1,6 @@
-'use client';
+"use client";
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo } from "react";
 import {
   ReactFlow,
   Node,
@@ -15,9 +15,9 @@ import {
   NodeTypes,
   Handle,
   Position,
-} from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
-import { HierarchicalNode } from '@/lib/trace-parser';
+} from "@xyflow/react";
+import "@xyflow/react/dist/style.css";
+import { HierarchicalNode } from "@/lib/trace-parser";
 
 interface FileNodeData {
   label: string;
@@ -39,19 +39,21 @@ function FileNode({ data }: { data: FileNodeData }) {
 
   const getIntensityColor = (duration: number, maxDuration: number) => {
     const intensity = Math.min(duration / maxDuration, 1);
-    const hue = 120 - (intensity * 120); // Green to red
+    const hue = 120 - intensity * 120; // Green to red
     return `hsl(${hue}, 70%, 50%)`;
   };
 
   return (
     <div
       className={`px-3 py-2 shadow-lg rounded-lg border-2 min-w-32 ${
-        data.isDirectory 
-          ? 'bg-slate-800 border-slate-600' 
-          : 'bg-slate-900 border-slate-500'
+        data.isDirectory
+          ? "bg-slate-800 border-slate-600"
+          : "bg-slate-900 border-slate-500"
       }`}
       style={{
-        borderColor: data.isDirectory ? undefined : getIntensityColor(data.duration, 10000000)
+        borderColor: data.isDirectory
+          ? undefined
+          : getIntensityColor(data.duration, 10000000),
       }}
     >
       <Handle type="target" position={Position.Top} className="!bg-slate-400" />
@@ -61,7 +63,11 @@ function FileNode({ data }: { data: FileNodeData }) {
       <div className="text-xs text-slate-300 mt-1">
         {formatDuration(data.duration)}
       </div>
-      <Handle type="source" position={Position.Bottom} className="!bg-slate-400" />
+      <Handle
+        type="source"
+        position={Position.Bottom}
+        className="!bg-slate-400"
+      />
     </div>
   );
 }
@@ -74,7 +80,9 @@ interface TraceVisualizationProps {
   hierarchyData: HierarchicalNode[];
 }
 
-export default function TraceVisualization({ hierarchyData }: TraceVisualizationProps) {
+export default function TraceVisualization({
+  hierarchyData,
+}: TraceVisualizationProps) {
   const { nodes: initialNodes, edges: initialEdges } = useMemo(() => {
     const nodes: Node[] = [];
     const edges: Edge[] = [];
@@ -83,15 +91,15 @@ export default function TraceVisualization({ hierarchyData }: TraceVisualization
     function processNode(
       node: HierarchicalNode,
       level: number,
-      parentId?: string
+      parentId?: string,
     ): void {
       const nodeId = `node-${nodeIndex++}`;
       const x = level * 200;
-      const y = nodes.filter(n => n.position.x === x).length * 100;
+      const y = nodes.filter((n) => n.position.x === x).length * 100;
 
       nodes.push({
         id: nodeId,
-        type: 'fileNode',
+        type: "fileNode",
         position: { x, y },
         data: {
           label: node.label,
@@ -106,17 +114,17 @@ export default function TraceVisualization({ hierarchyData }: TraceVisualization
           id: `edge-${parentId}-${nodeId}`,
           source: parentId,
           target: nodeId,
-          type: 'smoothstep',
-          style: { stroke: '#64748b', strokeWidth: 2 },
+          type: "smoothstep",
+          style: { stroke: "#64748b", strokeWidth: 2 },
         });
       }
 
-      node.children.forEach(child => {
+      node.children.forEach((child) => {
         processNode(child, level + 1, nodeId);
       });
     }
 
-    hierarchyData.forEach(rootNode => {
+    hierarchyData.forEach((rootNode) => {
       processNode(rootNode, 0);
     });
 
@@ -127,14 +135,15 @@ export default function TraceVisualization({ hierarchyData }: TraceVisualization
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
 
   const onConnect = useCallback(
-    (params: Connection) => setEdges(eds => addEdge(params, eds)),
-    [setEdges]
+    (params: Connection) => setEdges((eds) => addEdge(params, eds)),
+    [setEdges],
   );
 
   if (hierarchyData.length === 0) {
     return (
       <div className="flex items-center justify-center h-96 text-slate-400">
-        No trace data available. Upload a TypeScript compiler trace file to begin analysis.
+        No trace data available. Upload a TypeScript compiler trace file to
+        begin analysis.
       </div>
     );
   }
@@ -153,8 +162,8 @@ export default function TraceVisualization({ hierarchyData }: TraceVisualization
       >
         <Background color="#374151" />
         <Controls className="!bg-slate-800 !border-slate-600" />
-        <MiniMap 
-          className="!bg-slate-800 !border-slate-600" 
+        <MiniMap
+          className="!bg-slate-800 !border-slate-600"
           nodeColor="#64748b"
           maskColor="rgba(15, 23, 42, 0.8)"
         />

@@ -1,7 +1,7 @@
-'use client';
+"use client";
 
-import { useCallback } from 'react';
-import { useDropzone } from 'react-dropzone';
+import { useCallback } from "react";
+import { useDropzone } from "react-dropzone";
 
 interface FileUploadProps {
   onFileUpload: (content: string) => void;
@@ -20,14 +20,14 @@ export default function FileUpload({ onFileUpload }: FileUploadProps) {
         reader.readAsText(file);
       }
     },
-    [onFileUpload]
+    [onFileUpload],
   );
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
     accept: {
-      'application/json': ['.json'],
-      'text/plain': ['.txt'],
+      "application/json": [".json"],
+      "text/plain": [".txt"],
     },
     maxFiles: 1,
   });
@@ -37,9 +37,10 @@ export default function FileUpload({ onFileUpload }: FileUploadProps) {
       {...getRootProps()}
       className={`
         border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors
-        ${isDragActive 
-          ? 'border-blue-400 bg-blue-950/20' 
-          : 'border-slate-600 bg-slate-900/50 hover:border-slate-500 hover:bg-slate-900/70'
+        ${
+          isDragActive
+            ? "border-blue-400 bg-blue-950/20"
+            : "border-slate-600 bg-slate-900/50 hover:border-slate-500 hover:bg-slate-900/70"
         }
       `}
     >
@@ -48,8 +49,8 @@ export default function FileUpload({ onFileUpload }: FileUploadProps) {
         <div className="text-4xl">📁</div>
         <div className="text-white font-medium">
           {isDragActive
-            ? 'Drop the trace file here...'
-            : 'Drag & drop a TypeScript compiler trace file'}
+            ? "Drop the trace file here..."
+            : "Drag & drop a TypeScript compiler trace file"}
         </div>
         <div className="text-slate-400 text-sm">
           or click to select a file (.json, .txt)
