@@ -1,10 +1,12 @@
+import { Node, Edge } from "@xyflow/react";
+
 export interface TraceEvent {
   ts: number;
   dur?: number;
   ph: string;
   name: string;
   cat: string;
-  args?: any;
+  args?: unknown;
   pid: number;
   tid: number;
 }
@@ -14,130 +16,127 @@ export interface CheckSourceFileEvent extends TraceEvent {
   args: {
     path: string;
   };
+  ph: "E" | "B";
 }
 
 export interface ParsedTrace {
-  events: CheckSourceFileEvent[];
-  totalDuration: number;
-  fileCount: number;
+  startTs: number;
+  endTs: number;
+  duration: number | null;
+  pathSegments: string[];
 }
 
-export interface HierarchicalNode {
-  id: string;
-  label: string;
-  duration: number;
-  path: string;
-  children: HierarchicalNode[];
-  startTime: number;
-  endTime: number;
-}
+const isCompleteParsedTrace = (
+  event: Partial<ParsedTrace>
+): event is ParsedTrace =>
+  !!event.startTs && !!event.endTs && !!event.duration && !!event.pathSegments;
 
-export function parseTraceFile(content: string): ParsedTrace {
-  try {
-    const trace = JSON.parse(content);
-    const events = Array.isArray(trace) ? trace : trace.traceEvents || [];
+const objHasKeys = <T extends readonly string[]>(
+  obj: object,
+  keys: T
+): obj is Record<T[number], unknown> => {
+  const keySet = new Set(Object.keys(obj));
+  return keys.every((k) => keySet.has(k));
+};
 
-    const checkSourceFileEvents = events.filter(
-      (event: TraceEvent): event is CheckSourceFileEvent =>
-        event.name === "checkSourceFile" &&
-        event.ph === "X" &&
-        event.dur !== undefined,
-    );
-
-    const totalDuration = checkSourceFileEvents.reduce(
-      (sum, event) => sum + (event.dur || 0),
-      0,
-    );
-
-    return {
-      events: checkSourceFileEvents,
-      totalDuration,
-      fileCount: checkSourceFileEvents.length,
-    };
-  } catch (error) {
-    throw new Error(`Failed to parse trace file: ${error}`);
+const isCheckSourceFileEvent = (obj: unknown): obj is CheckSourceFileEvent => {
+  if (
+    typeof obj !== "object" ||
+    obj === null ||
+    obj === undefined ||
+    !objHasKeys(obj, ["ts", "name", "cat", "ph"])
+  ) {
+    return false;
   }
+  const { ts, name, cat, ph } = obj;
+  if (
+    typeof ts !== "number" ||
+    typeof name !== "string" ||
+    name !== "checkSourceFile" ||
+    typeof cat !== "string" ||
+    typeof ph !== "string" ||
+    !["B", "E"].includes(ph)
+  ) {
+    return false;
+  }
+  return true;
+};
+
+export function parseTraceFile(content: string): ParsedTrace[] | null {
+  const trace = JSON.parse(content);
+  if (!Array.isArray(trace)) {
+    return null;
+  }
+
+  const checkSourceFileEvents = trace
+    .filter(isCheckSourceFileEvent)
+    .reduce((agg, nx) => {
+      const existing = agg[nx.args.path] || {
+        pathSegments: nx.args.path.split("/").filter((str) => str),
+      };
+      if (nx.ph === "B") {
+        existing.startTs = nx.ts;
+      } else {
+        existing.endTs = nx.ts;
+      }
+      if (existing.startTs && existing.endTs) {
+        existing.duration = existing.endTs - existing.startTs;
+      }
+      agg[nx.args.path] = {
+        ...existing,
+        ...existing,
+      };
+
+      return agg;
+    }, {} as Record<string, Partial<ParsedTrace>>);
+
+  console.log(checkSourceFileEvents);
+  return Object.values(checkSourceFileEvents).filter(isCompleteParsedTrace);
 }
 
-export function buildHierarchy(
-  events: CheckSourceFileEvent[],
-): HierarchicalNode[] {
-  const pathMap = new Map<string, HierarchicalNode>();
+export type PathNode = Node<{ label: string; duration: number }>;
 
-  events.forEach((event) => {
-    const path = event.args.path;
-    const pathParts = path.split("/").filter((part) => part.length > 0);
+export type Heirarchy = {
+  nodes: PathNode[];
+  edges: Edge[];
+};
 
-    let currentPath = "";
-    let currentParent: HierarchicalNode[] = [];
-
-    pathParts.forEach((part, index) => {
-      currentPath += (currentPath ? "/" : "") + part;
-
-      if (!pathMap.has(currentPath)) {
-        const isFile = index === pathParts.length - 1;
-        const node: HierarchicalNode = {
-          id: currentPath,
-          label: part,
-          duration: 0,
-          path: currentPath,
-          children: [],
-          startTime: event.ts,
-          endTime: event.ts + (event.dur || 0),
+export function buildHierarchy(events: ParsedTrace[]): Heirarchy {
+  const { nodes, edges } = events.reduce(
+    (agg, next) => {
+      for (let i = 0; i < next.pathSegments.length; i++) {
+        const name = next.pathSegments[i];
+        const parent = next.pathSegments.slice(0, i).join("") || undefined;
+        const path = parent ? [parent, name].join("") : name;
+        const node: PathNode = agg.nodes.get(path) ?? {
+          id: path,
+          position: { x: 0, y: 0 },
+          data: { label: name, duration: 0 },
         };
 
-        pathMap.set(currentPath, node);
-
-        if (index === 0) {
-          currentParent.push(node);
-        } else {
-          const parentPath = pathParts.slice(0, index).join("/");
-          const parent = pathMap.get(parentPath);
-          if (parent) {
-            parent.children.push(node);
-          }
+        if (parent) {
+          agg.edges.push({
+            id: agg.edges.length.toString(),
+            source: parent,
+            target: path,
+          });
         }
 
-        if (isFile) {
-          node.duration = event.dur || 0;
-        }
-      } else {
-        const existing = pathMap.get(currentPath)!;
-        if (index === pathParts.length - 1) {
-          existing.duration += event.dur || 0;
-          existing.endTime = Math.max(
-            existing.endTime,
-            event.ts + (event.dur || 0),
-          );
-          existing.startTime = Math.min(existing.startTime, event.ts);
-        }
+        agg.nodes.set(path, {
+          ...node,
+          data: {
+            ...node.data,
+            duration: node.data.duration + (next.duration ?? 0),
+          },
+        });
       }
-    });
-  });
-
-  function aggregateDurations(nodes: HierarchicalNode[]): void {
-    nodes.forEach((node) => {
-      if (node.children.length > 0) {
-        aggregateDurations(node.children);
-        node.duration = node.children.reduce(
-          (sum, child) => sum + child.duration,
-          0,
-        );
-        node.startTime = Math.min(...node.children.map((c) => c.startTime));
-        node.endTime = Math.max(...node.children.map((c) => c.endTime));
-      }
-    });
-  }
-
-  const rootNodes: HierarchicalNode[] = [];
-  pathMap.forEach((node) => {
-    const pathParts = node.path.split("/").filter((part) => part.length > 0);
-    if (pathParts.length === 1) {
-      rootNodes.push(node);
+      return agg;
+    },
+    { nodes: new Map(), edges: [] } as {
+      nodes: Map<string, PathNode>;
+      edges: Edge[];
     }
-  });
+  );
 
-  aggregateDurations(rootNodes);
-
-  return rootNodes.sort((a, b) => b.duration - a.duration);
+  return { nodes: [...nodes.values()], edges };
 }

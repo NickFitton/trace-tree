@@ -6,11 +6,23 @@ import TraceVisualization from "@/components/TraceVisualization";
 import {
   parseTraceFile,
   buildHierarchy,
-  type HierarchicalNode,
+  type Heirarchy,
 } from "@/lib/trace-parser";
 
+const formatDuration = (duration: number) => {
+  if (duration > 1000000) {
+    return `${(duration / 1000000).toFixed(2)}s`;
+  }
+  if (duration > 1000) {
+    return `${(duration / 1000).toFixed(2)}ms`;
+  }
+  return `${duration}μs`;
+};
+
 export default function Home() {
-  const [hierarchyData, setHierarchyData] = useState<HierarchicalNode[]>([]);
+  const [hierarchyData, setHierarchyData] = useState<Heirarchy | undefined>(
+    undefined,
+  );
   const [stats, setStats] = useState<{
     totalDuration: number;
     fileCount: number;
@@ -21,80 +33,69 @@ export default function Home() {
     try {
       setError(null);
       const parsed = parseTraceFile(content);
-      const hierarchy = buildHierarchy(parsed.events);
+      if (!parsed) {
+        setError("Failed to parse trace file");
+        return;
+      }
+      const hierarchy = buildHierarchy(parsed);
       setHierarchyData(hierarchy);
+
       setStats({
-        totalDuration: parsed.totalDuration,
-        fileCount: parsed.fileCount,
+        totalDuration: parsed.reduce(
+          (agg, next) => agg + (next.duration || 0),
+          0,
+        ),
+        fileCount: parsed.length,
       });
     } catch (err) {
+      console.error(err);
       setError(
         err instanceof Error ? err.message : "Failed to parse trace file",
       );
-      setHierarchyData([]);
+      setHierarchyData(undefined);
       setStats(null);
     }
   };
 
-  const formatDuration = (duration: number) => {
-    if (duration > 1000000) {
-      return `${(duration / 1000000).toFixed(2)}s`;
-    }
-    if (duration > 1000) {
-      return `${(duration / 1000).toFixed(2)}ms`;
-    }
-    return `${duration}μs`;
-  };
-
   return (
-    <div className="min-h-screen bg-slate-950 text-white">
-      <div className="container mx-auto p-6">
-        <header className="mb-8">
-          <h1 className="text-3xl font-bold text-white mb-2">
-            TypeScript Compiler Trace Analyzer
-          </h1>
-          <p className="text-slate-400">
-            Analyze checkSourceFile actions from TypeScript compiler traces
-          </p>
+    <div>
+      <div>
+        <header>
+          <h1>TypeScript Compiler Trace Analyzer</h1>
+          <p>Analyze checkSourceFile actions from TypeScript compiler traces</p>
         </header>
 
-        <div className="space-y-6">
+        <div>
           <FileUpload onFileUpload={handleFileUpload} />
 
           {error && (
-            <div className="bg-red-900/20 border border-red-700 rounded-lg p-4">
-              <div className="text-red-300 font-medium">Error</div>
-              <div className="text-red-200 text-sm mt-1">{error}</div>
+            <div>
+              <div>Error</div>
+              <div>{error}</div>
             </div>
           )}
 
           {stats && (
-            <div className="bg-slate-900 rounded-lg p-4 border border-slate-700">
-              <h2 className="text-lg font-semibold text-white mb-3">
-                Analysis Summary
-              </h2>
-              <div className="grid grid-cols-2 gap-4 text-sm">
+            <div>
+              <h2>Analysis Summary</h2>
+              <div>
                 <div>
-                  <span className="text-slate-400">Total Duration:</span>
-                  <div className="text-white font-medium">
-                    {formatDuration(stats.totalDuration)}
-                  </div>
+                  <span>Total Duration:</span>
+                  <div>{formatDuration(stats.totalDuration)}</div>
                 </div>
                 <div>
-                  <span className="text-slate-400">Files Checked:</span>
-                  <div className="text-white font-medium">
-                    {stats.fileCount}
-                  </div>
+                  <span>Files Checked:</span>
+                  <div>{stats.fileCount}</div>
                 </div>
               </div>
             </div>
           )}
 
-          <div className="bg-slate-900 rounded-lg p-4 border border-slate-700">
-            <h2 className="text-lg font-semibold text-white mb-4">
-              File Hierarchy & Durations
-            </h2>
-            <TraceVisualization hierarchyData={hierarchyData} />
+          <div>
+            <h2>File Hierarchy & Durations</h2>
+            {hierarchyData ? (
+              <TraceVisualization hierarchyData={hierarchyData} />
+            ) : null}
           </div>
         </div>
       </div>
