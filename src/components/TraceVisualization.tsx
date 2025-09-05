@@ -1,96 +1,107 @@
 "use client";
 
-import { useCallback } from "react";
-import {
-  ReactFlow,
-  addEdge,
-  Background,
-  type Connection,
-  useEdgesState,
-  useNodesState,
-  type Node,
-  type Edge,
-  ConnectionLineType,
-  Position,
-} from "@xyflow/react";
-import "@xyflow/react/dist/style.css";
-import type { Heirarchy } from "@/lib/trace-parser";
-import dagre from "@dagrejs/dagre";
+import { type HeirarchyNode, isTail } from "@/lib/trace-parser";
 
 interface TraceVisualizationProps {
-  hierarchyData: Heirarchy;
+  name: string;
+  data: HeirarchyNode;
+  totalDuration: number;
 }
-const dagreGraph = new dagre.graphlib.Graph().setDefaultEdgeLabel(() => ({}));
 
-const nodeWidth = 172;
-const nodeHeight = 36;
-
-const getLayoutedElements = (
-  nodes: Node[],
-  edges: Edge[],
-  direction = "TB",
-) => {
-  const isHorizontal = direction === "LR";
-  dagreGraph.setGraph({ rankdir: direction });
-
-  nodes.forEach((node) => {
-    dagreGraph.setNode(node.id, { width: nodeWidth, height: nodeHeight });
-  });
-
-  edges.forEach((edge) => {
-    dagreGraph.setEdge(edge.source, edge.target);
-  });
-
-  dagre.layout(dagreGraph);
-
-  const newNodes = nodes.map((node) => {
-    const nodeWithPosition = dagreGraph.node(node.id);
-    const newNode = {
-      ...node,
-      targetPosition: isHorizontal ? Position.Left : Position.Top,
-      sourcePosition: isHorizontal ? Position.Right : Position.Bottom,
-      // We are shifting the dagre node position (anchor=center center) to the top left
-      // so it matches the React Flow node anchor point (top left).
-      position: {
-        x: nodeWithPosition.x - nodeWidth / 2,
-        y: nodeWithPosition.y - nodeHeight / 2,
-      },
-    };
-
-    return newNode;
-  });
-
-  return { nodes: newNodes, edges };
+export const HeirarchyMap = ({
+  heirarchyMap,
+  totalDuration,
+}: {
+  heirarchyMap: Map<string, HeirarchyNode>;
+  totalDuration: number;
+}) => {
+  console.log(heirarchyMap);
+  const entries = [...heirarchyMap.entries()];
+  const totalDuration2 = entries.reduce(
+    (agg, next) => agg + next[1].duration,
+    0,
+  );
+  return (
+    <div>
+      {entries
+        .toSorted(([nameA], [nameB]) => nameA.localeCompare(nameB))
+        .map(([name, data]) => (
+          <HeirarchyNodeComp
+            key={name}
+            name={name}
+            data={data}
+            totalDuration={totalDuration2}
+          />
+        ))}
+    </div>
+  );
 };
 
-export default function TraceVisualization({
-  hierarchyData,
+function color(min: number, max: number, value: number): string {
+  // Clamp value to [min, max]
+  value = Math.max(min, Math.min(max, value));
+
+  const mid = (min + max) / 4;
+
+  let r: number, g: number, b: number;
+
+  if (value <= mid) {
+    // Interpolate between red (255,0,0) and white (255,255,255)
+    const t = (value - min) / (mid - min);
+    r = Math.round(255 * t);
+    g = 255;
+    b = Math.round(255 * t);
+  } else {
+    // Interpolate between white (255,255,255) and green (0,255,0)
+    const t = (value - mid) / (max - mid);
+    r = 255;
+    g = Math.round(255 * (1 - t));
+    b = Math.round(255 * (1 - t));
+  }
+
+  return `#${[r, g, b].map((x) => x.toString(16).padStart(2, "0")).join("")}`;
+}
+
+export default function HeirarchyNodeComp({
+  name,
+  data,
+  totalDuration,
 }: TraceVisualizationProps) {
-  const { nodes: layoutedNodes, edges: layoutedEdges } = getLayoutedElements(
-    hierarchyData.nodes,
-    hierarchyData.edges,
-  );
-  const [nodes, _, onNodesChange] = useNodesState(layoutedNodes);
-  const [edges, setEdges, onEdgesChange] = useEdgesState(layoutedEdges);
-
-  const onConnect = useCallback(
-    (params: Connection) => setEdges((eds) => addEdge(params, eds)),
-    [setEdges],
-  );
-
+  console.log(name, data.duration);
   return (
-    <div style={{ width: "100vw", height: "80vh" }}>
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
-        onConnect={onConnect}
-        connectionLineType={ConnectionLineType.SmoothStep}
-        fitView
-      >
-        <Background />
-      </ReactFlow>
+    <div style={{ paddingLeft: "1rem" }}>
+      {isTail(data) ? (
+        <div style={{ paddingLeft: "14px" }}>
+          <span>{name}</span>{" "}
+          <span
+            style={{
+              fontFamily: "monospace",
+              color: color(0, totalDuration, data.duration),
+            }}
+          >
+            {Math.floor(data.duration)}
+          </span>
+        </div>
+      ) : (
+        <details open={data.children.size === 1}>
+          <summary>
+            <span>{name}</span>{" "}
+            <span
+              style={{
+                fontFamily: "monospace",
+                color: color(0, totalDuration, data.duration),
+              }}
+            >
+              {Math.floor(data.duration)}
+            </span>
+          </summary>
+
+          <HeirarchyMap
+            heirarchyMap={data.children}
+            totalDuration={totalDuration}
+          />
+        </details>
+      )}
     </div>
   );
 }

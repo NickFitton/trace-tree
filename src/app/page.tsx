@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import FileUpload from "@/components/FileUpload";
-import TraceVisualization from "@/components/TraceVisualization";
+import { HeirarchyMap } from "@/components/TraceVisualization";
 import {
   parseTraceFile,
   buildHierarchy,
-  type Heirarchy,
+  type HeirarchyNode,
 } from "@/lib/trace-parser";
 
 const formatDuration = (duration: number) => {
@@ -20,9 +20,9 @@ const formatDuration = (duration: number) => {
 };
 
 export default function Home() {
-  const [hierarchyData, setHierarchyData] = useState<Heirarchy | undefined>(
-    undefined,
-  );
+  const [hierarchyData, setHierarchyData] = useState<
+    Map<string, HeirarchyNode> | undefined
+  >(undefined);
   const [stats, setStats] = useState<{
     totalDuration: number;
     fileCount: number;
@@ -94,7 +94,10 @@ export default function Home() {
           <div>
             <h2>File Hierarchy & Durations</h2>
             {hierarchyData ? (
-              <TraceVisualization hierarchyData={hierarchyData} />
+              <HeirarchyMap
+                heirarchyMap={hierarchyData}
+                totalDuration={stats!.totalDuration}
+              />
             ) : null}
           </div>
         </div>

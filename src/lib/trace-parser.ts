@@ -101,42 +101,61 @@ export type Heirarchy = {
   edges: Edge[];
 };
 
-export function buildHierarchy(events: ParsedTrace[]): Heirarchy {
-  const { nodes, edges } = events.reduce(
-    (agg, next) => {
-      for (let i = 0; i < next.pathSegments.length; i++) {
-        const name = next.pathSegments[i];
-        const parent = next.pathSegments.slice(0, i).join("") || undefined;
-        const path = parent ? [parent, name].join("") : name;
-        const node: PathNode = agg.nodes.get(path) ?? {
-          id: path,
-          position: { x: 0, y: 0 },
-          data: { label: name, duration: 0 },
-        };
+export type DirNode = { duration: number } & {
+  children: Map<string, HeirarchyNode>;
+};
+export type TailNode = { duration: number } & Pick<
+  ParsedTrace,
+  "startTs" | "endTs"
+>;
+export type HeirarchyNode = DirNode | TailNode;
+export const isTail = (node: HeirarchyNode): node is TailNode =>
+  !!(node as TailNode).startTs && !!(node as TailNode).endTs;
 
-        if (parent) {
-          agg.edges.push({
-            id: agg.edges.length.toString(),
-            source: parent,
-            target: path,
-          });
-        }
+export function buildHierarchy(
+  events: ParsedTrace[]
+): Map<string, HeirarchyNode> {
+  const traceMap = new Map<string, HeirarchyNode>();
+  events.forEach(({ pathSegments, duration, startTs, endTs }) => {
+    dirtyWalkPath(traceMap, pathSegments, duration || 0, {
+      startTs,
+      endTs,
+      duration: duration || 0,
+    });
+  });
 
-        agg.nodes.set(path, {
-          ...node,
-          data: {
-            ...node.data,
-            duration: node.data.duration + (next.duration ?? 0),
-          },
-        });
-      }
-      return agg;
-    },
-    { nodes: new Map(), edges: [] } as {
-      nodes: Map<string, PathNode>;
-      edges: Edge[];
-    }
-  );
-
-  return { nodes: [...nodes.values()], edges };
+  return traceMap;
 }
+
+const dirtyWalkPath = (
+  map: Map<string, HeirarchyNode>,
+  path: string[],
+  duration: number,
+  tail: TailNode
+) => {
+  const [step, ...rest] = path;
+  if (!step) {
+    return;
+  }
+  // If hit tail, set it
+  if (rest.length === 0) {
+    map.set(step, tail);
+    return;
+  }
+
+  // Else we're walking
+  if (!map.has(step)) {
+    map.set(step, {
+      duration: 0,
+      children: new Map<string, HeirarchyNode>(),
+    } satisfies HeirarchyNode);
+  }
+
+  // biome-ignore lint/style/noNonNullAssertion: <explanation>
+  const nextStep = map.get(step)!;
+  nextStep.duration += duration;
+  if (isTail(nextStep)) {
+    throw new Error("Hit tail whilst walking");
+  }
+  dirtyWalkPath(nextStep.children, rest, duration, tail);
+};
